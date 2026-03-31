@@ -1,0 +1,261 @@
+"""
+================================================================================
+Script: enhanced_clustering.py
+Created by: Anthony M. Schauer
+--------------------------------------------------------------------------------
+Overview:
+This script upgrades the baseline clustering workflow by adding:
+
+1. PCA before K-Means
+2. A sweep across multiple k values
+
+The goal is to reduce noise, improve cluster quality, and make the choice of
+number of clusters more defensible. This script does not replace the baseline
+clustering.py pipeline. Instead, it creates an enhanced alternative that can be
+compared directly against the original K-Means results.
+
+This script supports:
+- stronger static structure analysis
+- method comparison
+- later downstream comparison in sector_eval.py, stability.py, and plots.py
+
+--------------------------------------------------------------------------------
+Pipeline Steps:
+0. Imports
+   - Load required libraries for PCA, clustering, scaling, and file I/O
+
+1. Project Paths + Constants
+   - Define input/output artifact paths
+   - Define PCA and K sweep settings
+
+2. Load Clean Return Data
+   - Load the strict-completeness return panel from returns.py
+   - Ensure datetime index and sorted rows
+
+3. Prepare Stock-Level Feature Matrix
+   - Transpose returns so each stock becomes one observation
+   - Standardize features for PCA and K-Means stability
+
+4. Run PCA
+   - Fit PCA to the standardized stock-level feature matrix
+   - Select the minimum number of components needed to reach the target
+     explained variance threshold
+   - Save the PCA embedding for later reuse
+
+5. Run K-Means Across Multiple k Values
+   - Run K-Means on the PCA embedding for each requested k
+   - Save one labels file per k
+   - Compute basic evaluation metrics for each k
+
+6. Save Enhanced Clustering Artifacts
+   - Save the PCA embedding
+   - Save labels for each k value
+   - Save K sweep summary to CSV and JSON
+   - Save PCA summary information
+
+7. Execute (Optional)
+   - Run the full enhanced clustering pipeline end-to-end
+================================================================================
+"""
+
+##### Step Zero: Imports
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Dict, List
+
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.metrics import silhouette_score
+from sklearn.preprocessing import StandardScaler
+
+
+##### Step One: Project Paths + Constants
+DATA_DIR = Path("data")
+
+CLEAN_RETURNS_PATH = DATA_DIR / "clean_returns.parquet"
+
+PCA_EMBEDDING_PATH = DATA_DIR / "pca_embedding.parquet"
+PCA_SUMMARY_PATH = DATA_DIR / "pca_summary.json"
+
+ENHANCED_CLUSTERING_SUMMARY_CSV_PATH = DATA_DIR / "enhanced_clustering_summary.csv"
+ENHANCED_CLUSTERING_SUMMARY_JSON_PATH = DATA_DIR / "enhanced_clustering_summary.json"
+
+TARGET_EXPLAINED_VARIANCE = 0.90
+K_VALUES = [4, 6, 8, 10, 12]
+RANDOM_STATE = 42
+
+
+##### Step Two: Load Clean Return Data
+def load_clean_returns(path: Path = CLEAN_RETURNS_PATH) -> pd.DataFrame:
+    returns = pd.read_parquet(path)
+    returns.index = pd.to_datetime(returns.index)
+    returns = returns.sort_index()
+    return returns
+
+
+##### Step Three: Prepare Stock-Level Feature Matrix
+def prepare_stock_feature_matrix(returns: pd.DataFrame) -> pd.DataFrame:
+    X = returns.T.copy()
+    X.index = X.index.astype(str)
+    return X
+
+
+def standardize_feature_matrix(X: pd.DataFrame) -> pd.DataFrame:
+    scaler = StandardScaler(with_mean=True, with_std=True)
+    X_scaled = scaler.fit_transform(X)
+
+    X_scaled_df = pd.DataFrame(
+        X_scaled,
+        index=X.index,
+        columns=X.columns.astype(str),
+    )
+    return X_scaled_df
+
+
+##### Step Four: Run PCA
+def fit_pca_with_target_variance(
+    X_scaled: pd.DataFrame,
+    target_explained_variance: float = TARGET_EXPLAINED_VARIANCE,
+) -> tuple[pd.DataFrame, Dict]:
+    full_pca = PCA()
+    full_pca.fit(X_scaled)
+
+    cumulative_variance = np.cumsum(full_pca.explained_variance_ratio_)
+    n_components = int(np.searchsorted(cumulative_variance, target_explained_variance) + 1)
+
+    pca = PCA(n_components=n_components)
+    embedding = pca.fit_transform(X_scaled)
+
+    component_names = [f"PC{i}" for i in range(1, n_components + 1)]
+    embedding_df = pd.DataFrame(embedding, index=X_scaled.index, columns=component_names)
+
+    summary = {
+        "num_stocks": int(X_scaled.shape[0]),
+        "num_original_features": int(X_scaled.shape[1]),
+        "target_explained_variance": float(target_explained_variance),
+        "num_components_selected": int(n_components),
+        "explained_variance_ratio_sum": float(pca.explained_variance_ratio_.sum()),
+        "first_component_explained_variance": float(pca.explained_variance_ratio_[0]),
+        "first_five_component_variance": [
+            float(x) for x in pca.explained_variance_ratio_[:5]
+        ],
+    }
+
+    return embedding_df, summary
+
+
+##### Step Five: Run K-Means Across Multiple k Values
+def run_kmeans_on_embedding(
+    embedding_df: pd.DataFrame,
+    k: int,
+    random_state: int = RANDOM_STATE,
+) -> tuple[pd.Series, Dict]:
+    model = KMeans(
+        n_clusters=k,
+        random_state=random_state,
+        n_init=10,
+    )
+
+    labels = model.fit_predict(embedding_df) + 1
+    labels_series = pd.Series(labels, index=embedding_df.index, name="cluster")
+
+    cluster_sizes = labels_series.value_counts().sort_index()
+    silhouette = float(silhouette_score(embedding_df, labels))
+
+    summary = {
+        "k": int(k),
+        "num_clusters_observed": int(labels_series.nunique()),
+        "smallest_cluster_size": int(cluster_sizes.min()),
+        "largest_cluster_size": int(cluster_sizes.max()),
+        "mean_cluster_size": float(cluster_sizes.mean()),
+        "median_cluster_size": float(cluster_sizes.median()),
+        "silhouette_score": silhouette,
+    }
+
+    for cluster_id in range(1, k + 1):
+        summary[f"cluster_{cluster_id}_size"] = int(cluster_sizes.get(cluster_id, 0))
+
+    return labels_series, summary
+
+
+def save_labels(labels: pd.Series, k: int) -> Path:
+    output_path = DATA_DIR / f"enhanced_kmeans_labels_k{k}.csv"
+
+    labels_df = labels.rename_axis("ticker").reset_index()
+    labels_df.to_csv(output_path, index=False)
+
+    return output_path
+
+
+##### Step Six: Save Enhanced Clustering Artifacts
+def save_json(summary: Dict, path: Path) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2)
+
+
+def run_enhanced_clustering_pipeline(
+    returns_path: Path = CLEAN_RETURNS_PATH,
+    target_explained_variance: float = TARGET_EXPLAINED_VARIANCE,
+    k_values: List[int] = K_VALUES,
+) -> Dict:
+    returns = load_clean_returns(returns_path)
+
+    X = prepare_stock_feature_matrix(returns)
+    X_scaled = standardize_feature_matrix(X)
+
+    print("Step Four: Running PCA...")
+    embedding_df, pca_summary = fit_pca_with_target_variance(
+        X_scaled,
+        target_explained_variance=target_explained_variance,
+    )
+    embedding_df.to_parquet(PCA_EMBEDDING_PATH)
+    save_json(pca_summary, PCA_SUMMARY_PATH)
+
+    print("Step Five: Running K-Means across multiple k values...")
+    k_summaries = []
+
+    for k in k_values:
+        print(f"  Running enhanced K-Means for k = {k}")
+        labels, summary = run_kmeans_on_embedding(embedding_df, k=k, random_state=RANDOM_STATE)
+        save_labels(labels, k=k)
+        k_summaries.append(summary)
+
+    summary_df = pd.DataFrame(k_summaries).sort_values("k").reset_index(drop=True)
+    summary_df.to_csv(ENHANCED_CLUSTERING_SUMMARY_CSV_PATH, index=False)
+
+    overall_summary = {
+        "pca_summary": pca_summary,
+        "k_sweep_summary": summary_df.to_dict(orient="records"),
+    }
+    save_json(overall_summary, ENHANCED_CLUSTERING_SUMMARY_JSON_PATH)
+
+    return overall_summary
+
+
+################################################################################
+
+##### Step Seven: Execute (Optional)
+if __name__ == "__main__":
+    print("\n-----------------------------------------------------------")
+    print("Enhanced Clustering Script Starting")
+
+    summary = run_enhanced_clustering_pipeline(
+        returns_path=CLEAN_RETURNS_PATH,
+        target_explained_variance=TARGET_EXPLAINED_VARIANCE,
+        k_values=K_VALUES,
+    )
+
+    print("\nPCA Summary:")
+    for key, value in summary["pca_summary"].items():
+        print(f"{key}: {value}")
+
+    print("\nK Sweep Summary:")
+    for row in summary["k_sweep_summary"]:
+        print(row)
+
+    print("\nEnhanced Clustering Script Complete")
+    print("-----------------------------------------------------------\n")

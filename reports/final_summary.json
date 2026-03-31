@@ -1,0 +1,90 @@
+{
+  "recommendation": {
+    "recommended_method": "enhanced_kmeans_k8",
+    "reasoning": "Enhanced PCA + K-Means is recommended because it improved sector alignment, increased average temporal stability, and reduced average turnover relative to the baseline K-Means method.",
+    "improvements": {
+      "weighted_purity_gain": 0.06082725060827243,
+      "nmi_vs_sector_gain": 0.052833407008090416,
+      "mean_ari_gain": 0.024935725775635298,
+      "mean_turnover_reduction": 0.020913118570248523
+    }
+  },
+  "method_comparison": [
+    {
+      "method": "baseline_kmeans",
+      "weighted_purity": 0.5012165450121655,
+      "average_purity": 0.6832620641358983,
+      "nmi_vs_sector": 0.45433292527858976,
+      "mean_ari": 0.4768125060273203,
+      "mean_nmi": 0.5824129106098456,
+      "mean_turnover_rate": 0.32509824535055437,
+      "mean_window_entropy": 0.7441196411351914
+    },
+    {
+      "method": "enhanced_kmeans_k8",
+      "weighted_purity": 0.5620437956204379,
+      "average_purity": 0.6793046747635243,
+      "nmi_vs_sector": 0.5071663322866802,
+      "mean_ari": 0.5017482318029556,
+      "mean_nmi": 0.6124115753816123,
+      "mean_turnover_rate": 0.30418512678030585,
+      "mean_window_entropy": 0.7630489666269397
+    }
+  ],
+  "regime_comparison": [
+    {
+      "method": "baseline",
+      "vol_regime": "high_vol",
+      "count": 59,
+      "mean_ari": 0.49330809837402145,
+      "mean_nmi": 0.5964421998314092,
+      "mean_turnover_rate": 0.3140506018177352,
+      "mean_current_entropy": 0.7677809086582672
+    },
+    {
+      "method": "baseline",
+      "vol_regime": "low_vol",
+      "count": 68,
+      "mean_ari": 0.4618181796248672,
+      "mean_nmi": 0.5768486284350995,
+      "mean_turnover_rate": 0.3355711849957374,
+      "mean_current_entropy": 0.729153642796622
+    },
+    {
+      "method": "baseline",
+      "vol_regime": "mid_vol",
+      "count": 66,
+      "mean_ari": 0.47751514613203894,
+      "mean_nmi": 0.5756044730918226,
+      "mean_turnover_rate": 0.32418386766212853,
+      "mean_current_entropy": 0.7409656991451875
+    },
+    {
+      "method": "enhanced",
+      "vol_regime": "high_vol",
+      "count": 59,
+      "mean_ari": 0.5195231264652709,
+      "mean_nmi": 0.6308127577146786,
+      "mean_turnover_rate": 0.29353967084254484,
+      "mean_current_entropy": 0.7824024681878583
+    },
+    {
+      "method": "enhanced",
+      "vol_regime": "low_vol",
+      "count": 68,
+      "mean_ari": 0.4888178658915256,
+      "mean_nmi": 0.6016702296794169,
+      "mean_turnover_rate": 0.31042199488491046,
+      "mean_current_entropy": 0.7469014464606829
+    },
+    {
+      "method": "enhanced",
+      "vol_regime": "mid_vol",
+      "count": 66,
+      "mean_ari": 0.4991807484226621,
+      "mean_nmi": 0.6070288746255273,
+      "mean_turnover_rate": 0.30727565510174204,
+      "mean_current_entropy": 0.7644305722472241
+    }
+  ]
+}
