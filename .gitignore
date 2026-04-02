@@ -1,15 +1,44 @@
-# Virtual environment
-venv/
-
-# Data files
-data/
-
-# Python cache
+# ---------------------------
+# Python
+# ---------------------------
 __pycache__/
-*.pyc
+*.py[cod]
+*.pyo
+*.pyd
 
+# ---------------------------
+# Virtual environments
+# ---------------------------
+venv/
+.venv/
+env/
+
+# ---------------------------
 # Jupyter
+# ---------------------------
 .ipynb_checkpoints/
 
-# VS Code
+# ---------------------------
+# Editor / OS
+# ---------------------------
 .vscode/
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+
+# ---------------------------
+# Local env / logs
+# ---------------------------
+.env
+*.log
+
+# ---------------------------
+# Generated data artifacts
+# ---------------------------
+data/*.csv
+data/*.json
+data/*.parquet
+data/*.npy
+
+# Keep this if you want the folder structure visible even when empty
+!data/.gitkeep
